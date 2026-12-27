@@ -47,3 +47,5 @@ next-env.d.ts
 supabase/.temp/
 supabase/seed_generated.sql
 supabase/seed_part*.sql
+
+.env

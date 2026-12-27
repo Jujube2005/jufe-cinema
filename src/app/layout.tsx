@@ -1,24 +1,35 @@
 import type { Metadata } from "next";
-import { Noto_Sans_Thai } from "next/font/google";
-import "./globals.css";
+import type { ReactNode } from "react";
 import { BookingProvider } from "@/components/booking/BookingProvider";
 import { LocaleProvider } from "@/contexts/LocaleContext";
+import "./globals.css";
 
-const notoSansThai = Noto_Sans_Thai({
-  weight: ["300", "400", "500", "600", "700"],
-  subsets: ["latin", "thai"],
-  variable: "--font-noto-sans-thai",
-  display: "swap",
-});
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="th">
+      <body>
+        <LocaleProvider>
+          <BookingProvider>{children}</BookingProvider>
+        </LocaleProvider>
+      </body>
+    </html>
+  );
+}
 
 export const metadata: Metadata = {
   title: {
-    default: "X-Fly Anyway — Book Flights, Fly Anywhere",
-    template: "%s | X-Fly Anyway",
+    default: "JUFE CINEMA — Your Story. Your Cinema.",
+    template: "%s | JUFE CINEMA",
   },
   description:
-    "Book affordable flights with X-Fly Anyway. Search, compare, and reserve seats in seconds — no account required.",
-  keywords: ["flight booking", "cheap flights", "airline tickets", "X-Fly"],
+    "Discover movies, explore showtimes, choose your seats, and book movie tickets at JUFE CINEMA.",
+  keywords: [
+    "JUFE CINEMA",
+    "cinema",
+    "movie tickets",
+    "movie booking",
+    "showtimes",
+  ],
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
   ),
@@ -28,27 +39,10 @@ export const metadata: Metadata = {
     apple: "/images/logo/logo.png",
   },
   openGraph: {
-    type: "website",
-    siteName: "X-Fly Anyway",
-    title: "X-Fly Anyway — Book Flights, Fly Anywhere",
-    description:
-      "Search and book flights instantly — no login needed. Just pick your route and go.",
-  },
+  type: "website",
+  siteName: "JUFE CINEMA",
+  title: "JUFE CINEMA — Your Story. Your Cinema.",
+  description:
+    "Explore movies, check showtimes, and reserve your seats at JUFE CINEMA.",
+},
 };
-
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <html lang="th" className={notoSansThai.variable}>
-      <body className="min-h-dvh flex flex-col antialiased">
-        <LocaleProvider>
-          <BookingProvider>{children}</BookingProvider>
-        </LocaleProvider>
-      </body>
-    </html>
-  );
-}
-
