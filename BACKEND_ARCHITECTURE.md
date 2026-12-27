@@ -28,12 +28,12 @@ All endpoints are under `/api/cinema/v1`. JSON errors use `{ "error": { "code": 
 
 | Method and path | Access | Contract |
 | --- | --- | --- |
-| `GET /movies` | Public | Filters: `q`, `genreId`, `status`, `limit`, `cursor`; published movies only by default. |
-| `GET /movies/:id` | Public | Published movie detail and genre IDs. |
+| `GET /movies` | Public; admin for non-published statuses | Filters: `q`, `genreId`, `status`, `limit`, `cursor`; published movies only by default. |
+| `GET /movies/:id` | Public | Published movie detail and genre objects (`id`, `name`, `slug`). |
 | `GET /genres` | Public | Active genres. |
 | `GET /branches` | Public | Active branches. |
 | `GET /branches/:id/auditoriums` | Public | Active auditoriums at a branch. |
-| `GET /showtimes` | Public | Requires `movieId`, `branchId`, `date`; includes auditorium and price. |
+| `GET /showtimes` | Public | Requires `movieId`, `branchId`, `date` (local calendar date in the branch timezone); includes auditorium and price. |
 | `GET /showtimes/:id/seats` | Public | Seat layout plus availability; does not expose hold owners or booking identities. |
 | `POST /seat-holds` | Guest or member | `{showtimeId, seatIds: UUID[]}`; server returns opaque `holdToken`, `expiresAt`, and held seats. |
 | `DELETE /seat-holds/:id` | Hold owner | Requires the hold credential; idempotently releases owned holds. |
@@ -52,3 +52,7 @@ RLS is enabled on every cinema table. Public read policies expose only active ca
 ## Initial audit findings
 
 The current source still imports airline types and implements flight booking; there are no cinema endpoints, tests, architecture/audit documents or cinema schema. `@supabase/ssr`, `@supabase/supabase-js`, `zod` and Next.js Route Handlers are already available. The current service-role helper reads `SUPABASE_SERVICE_ROLE_KEY` only in server code and is not used by client components. `.env` and `.env.local` were not changed.
+
+## Phase 2 implementation status
+
+Read endpoints are implemented under `src/app/api/cinema/v1` for movies, genres, branches, branch auditoriums, showtimes and showtime seat availability. New Auth users receive a cinema profile through a database trigger; the server-side admin helper validates the session with `auth.getUser()` and checks `cinema_admin_roles` under RLS. Seat availability uses a security-definer function that returns only seat layout and a boolean availability flag. Showtimes interpret `date` in the branch's configured timezone.
