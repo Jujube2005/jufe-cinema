@@ -6,6 +6,18 @@ export function databaseError() {
   return apiError("DATABASE_ERROR", "Cinema data is temporarily unavailable.", 503);
 }
 
+export function transactionError(message: string) {
+  if (message.includes("Showtime unavailable")) return apiError("SHOWTIME_UNAVAILABLE", "This showtime is no longer available.", 404);
+  if (message.includes("Seat selection is invalid") || message.includes("Invalid hold request")
+      || message.includes("Invalid booking request") || message.includes("Guest contact")) {
+    return apiError("INVALID_REQUEST", "The seat or booking details are invalid.", 400);
+  }
+  if (message.includes("unavailable") || message.includes("expired") || message.includes("already used")) {
+    return apiError("SEAT_CONFLICT", "A selected seat or idempotency key is no longer available.", 409);
+  }
+  return databaseError();
+}
+
 export function getPageLimit(raw: string | null): number | null {
   if (raw === null) return 20;
   if (!/^\d+$/.test(raw)) return null;

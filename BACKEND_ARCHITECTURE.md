@@ -20,7 +20,7 @@ Each phase is kept in focused migrations/modules. Existing customer UI, shared c
 
 `cinema_profiles` and `cinema_admin_roles` are keyed by Supabase Auth user IDs. `cinema_movies` and `cinema_genres` connect through `cinema_movie_genres`. `cinema_branches` contain `cinema_auditoriums`, which contain stable `cinema_seats`. `cinema_showtimes` references one movie and auditorium. `cinema_bookings` has either an authenticated owner or guest contact and a random guest credential hash; `cinema_booking_seats` ties seats to a showtime and has a partial unique index on `(showtime_id, seat_id)` while `released_at` is null. `cinema_seat_holds` uniquely claims the same pair until expiration. `cinema_payments` records attempts with unique idempotency keys. `cinema_e_tickets` stores a per-ticket QR token hash.
 
-Seat identity is auditorium-scoped. A seat may therefore be sold again in a different showtime, and cancellation can release a seat by setting `released_at` while retaining booking history. The database index on active booking seats is the final duplicate-sale guard; hold acquisition and booking conversion will be implemented as transactional database operations in Phase 3.
+Seat identity is auditorium-scoped. A seat may therefore be sold again in a different showtime, and cancellation can release a seat by setting `released_at` while retaining booking history. The database index on active booking seats is the final duplicate-sale guard. Phase 3 database functions lock the showtime row while acquiring holds or converting them to a booking, so seat checks, price calculation and writes share one transaction.
 
 ## API contract
 
@@ -35,11 +35,11 @@ All endpoints are under `/api/cinema/v1`. JSON errors use `{ "error": { "code": 
 | `GET /branches/:id/auditoriums` | Public | Active auditoriums at a branch. |
 | `GET /showtimes` | Public | Requires `movieId`, `branchId`, `date` (local calendar date in the branch timezone); includes auditorium and price. |
 | `GET /showtimes/:id/seats` | Public | Seat layout plus availability; does not expose hold owners or booking identities. |
-| `POST /seat-holds` | Guest or member | `{showtimeId, seatIds: UUID[]}`; server returns opaque `holdToken`, `expiresAt`, and held seats. |
-| `DELETE /seat-holds/:id` | Hold owner | Requires the hold credential; idempotently releases owned holds. |
-| `POST /bookings` | Guest or member | `{showtimeId, seatIds, holdToken, idempotencyKey, guest?: {name,email,phone}}`; server prices and validates seats. Returns booking reference and opaque guest access credential once. |
+| `POST /seat-holds` | Guest or member | `{showtimeId, seatIds: UUID[]}` with 1–8 unique seats; server returns opaque `holdToken`, `holdId`, `expiresAt` (5 minutes), and held seats. |
+| `DELETE /seat-holds/:id` | Hold owner | Requires `x-seat-hold-token`; idempotently releases all seats in the hold group. |
+| `POST /bookings` | Guest or member | `{showtimeId, seatIds, holdToken, idempotencyKey, guest?: {name,email,phone}}`; server prices and validates seats. Returns booking and, for guests, the same opaque token as `guestAccessToken`. |
 | `POST /bookings/:id/payments` | Booking owner | `{idempotencyKey, method}`; mock result. A successful payment issues an e-ticket. |
-| `GET /bookings/:reference` | Owner/admin | Member session or guest access credential required; never reference-only access. |
+| `GET /bookings/:reference` | Owner/admin | Member session or `x-booking-access-token` required; never reference-only access. |
 | `GET /tickets/:id/qr` | Ticket owner/admin | Returns QR payload only after successful payment. |
 | `POST /tickets/verify` | Admin | `{token}`; checks token hash and returns valid/used/invalid state without exposing customer data. |
 
@@ -56,3 +56,7 @@ The current source still imports airline types and implements flight booking; th
 ## Phase 2 implementation status
 
 Read endpoints are implemented under `src/app/api/cinema/v1` for movies, genres, branches, branch auditoriums, showtimes and showtime seat availability. New Auth users receive a cinema profile through a database trigger; the server-side admin helper validates the session with `auth.getUser()` and checks `cinema_admin_roles` under RLS. Seat availability uses a security-definer function that returns only seat layout and a boolean availability flag. Showtimes interpret `date` in the branch's configured timezone.
+
+## Phase 3 implementation status
+
+Seat holds expire after five minutes and are limited to eight unique seats. RPCs serialize seat acquisition and booking conversion by locking the showtime row, validate auditorium membership and current availability, and calculate booking totals from the showtime price. Booking creation accepts an idempotency key; guest booking reads require a 256-bit opaque token whose SHA-256 hash is stored in the database. The token is sent in headers for booking reads and hold release.
