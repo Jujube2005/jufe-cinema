@@ -38,10 +38,10 @@ All endpoints are under `/api/cinema/v1`. JSON errors use `{ "error": { "code": 
 | `POST /seat-holds` | Guest or member | `{showtimeId, seatIds: UUID[]}` with 1–8 unique seats; server returns opaque `holdToken`, `holdId`, `expiresAt` (5 minutes), and held seats. |
 | `DELETE /seat-holds/:id` | Hold owner | Requires `x-seat-hold-token`; idempotently releases all seats in the hold group. |
 | `POST /bookings` | Guest or member | `{showtimeId, seatIds, holdToken, idempotencyKey, guest?: {name,email,phone}}`; server prices and validates seats. Returns booking and, for guests, the same opaque token as `guestAccessToken`. |
-| `POST /bookings/:id/payments` | Booking owner | `{idempotencyKey, method}`; mock result. A successful payment issues an e-ticket. |
+| `POST /bookings/:reference/payments` | Booking owner | `{idempotencyKey, method, mockOutcome?: "success" | "declined"}` plus `x-booking-access-token` for guests; successful payment issues one e-ticket per seat. |
 | `GET /bookings/:reference` | Owner/admin | Member session or `x-booking-access-token` required; never reference-only access. |
-| `GET /tickets/:id/qr` | Ticket owner/admin | Returns QR payload only after successful payment. |
-| `POST /tickets/verify` | Admin | `{token}`; checks token hash and returns valid/used/invalid state without exposing customer data. |
+| `GET /tickets/:id/qr` | Ticket owner/admin | Returns opaque QR token only after successful payment; guests pass `x-booking-access-token`. |
+| `POST /tickets/verify` | Admin | `{token}`; checks token hash and returns `valid`, `used` or `invalid` without exposing customer data. |
 
 Phase-specific route implementations may add fields, but must preserve these ownership and response guarantees. Admin write endpoints are reserved for Phase 5 and require a server-verified role.
 
@@ -60,3 +60,7 @@ Read endpoints are implemented under `src/app/api/cinema/v1` for movies, genres,
 ## Phase 3 implementation status
 
 Seat holds expire after five minutes and are limited to eight unique seats. RPCs serialize seat acquisition and booking conversion by locking the showtime row, validate auditorium membership and current availability, and calculate booking totals from the showtime price. Booking creation accepts an idempotency key; guest booking reads require a 256-bit opaque token whose SHA-256 hash is stored in the database. The token is sent in headers for booking reads and hold release.
+
+## Phase 4 implementation status
+
+Mock payment is serialized on the booking row and keyed by a unique idempotency key. A successful result confirms the booking and creates one e-ticket row per seat in the same transaction; a declined result cancels the booking and releases its seats. QR tokens are random and stored only as hashes. Ticket QR retrieval requires an owner credential and rotates the token; admin verification marks a ticket as used atomically so later scans return `used`.
